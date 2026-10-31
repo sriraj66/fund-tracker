@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Pencil, PiggyBank, X, Loader2 } from "lucide-react";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { SAVINGS_TYPES, type SavingsRow } from "./SavingsAddModal";
+import AmountInput, { evalAmount } from "@/components/AmountInput";
 
 interface Props {
   saving: SavingsRow;
@@ -49,7 +50,7 @@ export default function SavingsEditModal({ saving, onUpdated }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const amt = parseFloat(form.amount);
+    const amt = evalAmount(form.amount);
     if (!amt || amt <= 0) { setError("Enter a valid amount"); return; }
     if (!form.description.trim()) { setError("Enter a description"); return; }
 
@@ -110,11 +111,12 @@ export default function SavingsEditModal({ saving, onUpdated }: Props) {
             <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
               <div>
                 <label className="form-label">Amount (₹) *</label>
-                <input
-                  type="number" inputMode="decimal" name="amount"
+                <AmountInput
+                  name="amount"
                   className="form-input text-lg font-semibold"
-                  placeholder="0.00" step="0.01" min="0.01"
-                  value={form.amount} onChange={handleChange} required
+                  value={form.amount}
+                  onChange={(v) => setForm((prev) => ({ ...prev, amount: v }))}
+                  required
                 />
               </div>
               <div>

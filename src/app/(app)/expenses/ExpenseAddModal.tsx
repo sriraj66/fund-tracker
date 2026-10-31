@@ -9,6 +9,7 @@ import { Plus, X, Loader2, Tag } from "lucide-react";
 import { getCategoryColor, getCategoryIcon, type CategoryDoc } from "./CategoryManageModal";
 import { type TagDoc, getTagColor } from "./TagManageModal";
 import { useScrollLock } from "@/hooks/useScrollLock";
+import AmountInput, { evalAmount } from "@/components/AmountInput";
 
 interface Props {
   onAdded?: () => void;
@@ -76,7 +77,7 @@ export default function ExpenseAddModal({ onAdded, fab }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const amt = parseFloat(form.amount);
+    const amt = evalAmount(form.amount);
     if (!amt || amt <= 0) { setError("Enter a valid amount"); return; }
     if (!form.category_id) { setError("Select a category"); return; }
 
@@ -169,16 +170,11 @@ export default function ExpenseAddModal({ onAdded, fab }: Props) {
                 {/* Amount */}
                 <div>
                   <label className="form-label">Amount (₹) *</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
+                  <AmountInput
                     name="amount"
                     className="form-input text-lg font-semibold"
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0.01"
                     value={form.amount}
-                    onChange={handleChange}
+                    onChange={(v) => setForm((prev) => ({ ...prev, amount: v }))}
                     required
                     autoFocus
                   />
@@ -303,7 +299,7 @@ export default function ExpenseAddModal({ onAdded, fab }: Props) {
                       <SelectedIcon className="w-3 h-3" />
                       {selectedCat.name}
                     </span>
-                    {form.amount && <span className="text-gray-300 font-semibold">₹{parseFloat(form.amount).toLocaleString("en-IN")}</span>}
+                    {form.amount && <span className="text-gray-300 font-semibold">₹{(evalAmount(form.amount) ?? 0).toLocaleString("en-IN")}</span>}
                   </div>
                 )}
 
