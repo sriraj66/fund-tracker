@@ -29,8 +29,9 @@ export function monthlyFromSeries(series: UsPoint[]): MonthlyEntry[] {
       month_label: new Date(`${month}-01`).toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
       invested: p.invested,
       current_value: p.value,
-      pnl: p.pnl,
-      pnl_pct: p.ret,
+      // A full exit has nothing left to show; report the realised result instead.
+      pnl: p.realised ?? p.pnl,
+      pnl_pct: p.realisedPct ?? p.ret,
     }))
     .sort((a, b) => b.month.localeCompare(a.month));
 }

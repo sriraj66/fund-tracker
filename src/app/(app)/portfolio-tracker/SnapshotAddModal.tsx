@@ -18,12 +18,19 @@ const EMPTY_FIELDS = {
 };
 type FieldKey = keyof typeof EMPTY_FIELDS;
 
+const ASSET_KEYS = ["gold", "crypto", "mf", "in_stocks", "us_stocks"] as const;
+type AssetKey = typeof ASSET_KEYS[number];
+const EMPTY_SOLD: Record<AssetKey, string> = { gold: "", crypto: "", mf: "", in_stocks: "", us_stocks: "" };
+
+type SnapshotRecord = { id: string; snapshot_date: string } & Partial<Record<FieldKey | `${AssetKey}_sold`, number>>;
+
 interface Props {
   onAdded?: () => void;
-  snapshot?: { id: string; snapshot_date: string } & Partial<Record<FieldKey, number>>; // edit mode when set
+  snapshot?: SnapshotRecord; // edit mode when set
+  history?: SnapshotRecord[]; // all snapshots, used to detect full exits
 }
 
-export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
+export default function SnapshotAddModal({ onAdded, snapshot, history = [] }: Props) {
   const isEdit = !!snapshot;
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -36,6 +43,7 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
 
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ snapshot_date: today, ...EMPTY_FIELDS });
+  const [sold, setSold] = useState(EMPTY_SOLD);
 
   const openModal = () => {
     if (snapshot) {
@@ -43,6 +51,9 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
         (Object.keys(EMPTY_FIELDS) as FieldKey[]).map((k) => [k, snapshot[k] == null ? "" : String(snapshot[k])]),
       ) as typeof EMPTY_FIELDS;
       setForm({ snapshot_date: snapshot.snapshot_date, ...fields });
+      setSold(Object.fromEntries(
+        ASSET_KEYS.map((a) => [a, snapshot[`${a}_sold`] ? String(snapshot[`${a}_sold`]) : ""]),
+      ) as Record<AssetKey, string>);
     }
     setOpen(true);
   };
@@ -52,6 +63,15 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
   };
 
   const n = (v: string) => parseFloat(v) || 0;
+
+  // Latest snapshot before this one; an asset it held that is now 0 / 0 has been fully sold.
+  const prevSnapshot = history
+    .filter((h) => h.id !== snapshot?.id && h.snapshot_date < form.snapshot_date)
+    .sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date))[0];
+  const isExit = (a: AssetKey) =>
+    !!prevSnapshot
+    && (Number(prevSnapshot[`${a}_invested`] ?? 0) > 0 || Number(prevSnapshot[`${a}_value`] ?? 0) > 0)
+    && n(form[`${a}_invested`]) === 0 && n(form[`${a}_value`]) === 0;
 
   // Auto-compute totals from per-asset fields
   const autoTotalInvested = n(form.gold_invested) + n(form.crypto_invested) + n(form.mf_invested) + n(form.in_stocks_invested) + n(form.us_stocks_invested);
@@ -118,6 +138,7 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
 
   const resetForm = () => {
     setForm({ snapshot_date: today, ...EMPTY_FIELDS });
+    setSold(EMPTY_SOLD);
     setSynced(false);
     setError("");
   };
@@ -133,8 +154,17 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
       const profit = totalVal - totalInv;
       const ret = (inv: number, val: number) => inv > 0 ? ((val - inv) / inv) * 100 : 0;
 
+      const missing = ASSET_KEYS.filter((a) => isExit(a) && n(sold[a]) <= 0);
+      if (missing.length) {
+        setError("Enter the amount you received for the holdings you sold.");
+        setLoading(false);
+        return;
+      }
+      const soldFields = Object.fromEntries(ASSET_KEYS.map((a) => [`${a}_sold`, isExit(a) ? n(sold[a]) : 0]));
+
       const data = {
         snapshot_date: form.snapshot_date,
+        ...soldFields,
         gold_invested: n(form.gold_invested), gold_value: n(form.gold_value), gold_return_pct: ret(n(form.gold_invested), n(form.gold_value)),
         crypto_invested: n(form.crypto_invested), crypto_value: n(form.crypto_value), crypto_return_pct: ret(n(form.crypto_invested), n(form.crypto_value)),
         mf_invested: n(form.mf_invested), mf_value: n(form.mf_value), mf_return_pct: ret(n(form.mf_invested), n(form.mf_value)),
@@ -216,13 +246,18 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
                 </div>
                 <div className="space-y-2">
                   {[
-                    { label: "Gold",          inv: "gold_invested",      val: "gold_value",      color: "text-yellow-400",  autoVal: false },
-                    { label: "Crypto",         inv: "crypto_invested",    val: "crypto_value",    color: "text-orange-400",  autoVal: false },
-                    { label: "Mutual Funds",   inv: "mf_invested",        val: "mf_value",        color: "text-violet-400",  autoVal: false },
-                    { label: "IN Stocks",      inv: "in_stocks_invested", val: "in_stocks_value", color: "text-emerald-400", autoVal: true  },
-                    { label: "US Stocks (₹)", inv: "us_stocks_invested", val: "us_stocks_value", color: "text-blue-400",    autoVal: false },
-                  ].map((asset) => (
-                    <div key={asset.label} className="grid grid-cols-3 gap-2 items-center">
+                    { key: "gold" as AssetKey,      label: "Gold",          inv: "gold_invested",      val: "gold_value",      color: "text-yellow-400",  autoVal: false },
+                    { key: "crypto" as AssetKey,    label: "Crypto",         inv: "crypto_invested",    val: "crypto_value",    color: "text-orange-400",  autoVal: false },
+                    { key: "mf" as AssetKey,        label: "Mutual Funds",   inv: "mf_invested",        val: "mf_value",        color: "text-violet-400",  autoVal: false },
+                    { key: "in_stocks" as AssetKey, label: "IN Stocks",      inv: "in_stocks_invested", val: "in_stocks_value", color: "text-emerald-400", autoVal: true  },
+                    { key: "us_stocks" as AssetKey, label: "US Stocks (₹)", inv: "us_stocks_invested", val: "us_stocks_value", color: "text-blue-400",    autoVal: false },
+                  ].map((asset) => {
+                    const exit = isExit(asset.key);
+                    const costBasis = exit ? Number(prevSnapshot?.[`${asset.key}_invested`] ?? 0) : 0;
+                    const realised = n(sold[asset.key]) - costBasis;
+                    return (
+                    <div key={asset.label} className="space-y-1.5">
+                    <div className="grid grid-cols-3 gap-2 items-center">
                       <div>
                         <span className={`text-sm font-medium ${asset.color}`}>{asset.label}</span>
                         {asset.autoVal && (
@@ -239,7 +274,21 @@ export default function SnapshotAddModal({ onAdded, snapshot }: Props) {
                         step="0.01"
                         value={form[asset.val as keyof typeof form]} onChange={handleChange} />
                     </div>
-                  ))}
+                    {exit && (
+                      <div className="grid grid-cols-3 gap-2 items-center bg-amber-500/5 border border-amber-500/20 rounded-lg p-2">
+                        <span className="text-xs text-amber-300 leading-tight">Fully sold — amount received (₹) *</span>
+                        <input type="number" inputMode="decimal" className="form-input text-sm" placeholder="Sold amount" step="0.01" min="0"
+                          value={sold[asset.key]} onChange={(e) => setSold((p) => ({ ...p, [asset.key]: e.target.value }))} required />
+                        <span className={`text-xs ${n(sold[asset.key]) <= 0 ? "text-gray-500" : realised >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                          {n(sold[asset.key]) <= 0
+                            ? `Invested ${formatINR(costBasis)}`
+                            : `${realised >= 0 ? "Profit" : "Loss"} ${formatINR(Math.abs(realised))}${costBasis > 0 ? ` (${((realised / costBasis) * 100).toFixed(2)}%)` : ""}`}
+                        </span>
+                      </div>
+                    )}
+                    </div>
+                    );
+                  })}
                 </div>
               </div>
 

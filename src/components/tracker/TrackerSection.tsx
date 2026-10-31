@@ -171,6 +171,32 @@ export default function TrackerSection({
         </>
       ) : (
         <>
+          {latest.exited ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard
+              title="Cost Basis" value={fmt(latest.costBasis)}
+              subtitle="Invested amount before exit"
+              icon={Wallet} iconColor="text-blue-400" iconBg="bg-blue-500/10"
+            />
+            <StatCard
+              title="Sold For" value={latest.sold === null ? "—" : fmt(latest.sold)}
+              subtitle={latest.sold === null ? "Sale amount not entered" : `Fully exited on ${formatDate(latest.date)}`}
+              icon={icon} iconColor={iconColor} iconBg={iconBg}
+            />
+            <StatCard
+              title="Realised P&L" value={latest.realised === null ? "—" : signed(latest.realised, fmt)}
+              subtitle={latest.realisedPct === null ? "Edit the snapshot to add the sold amount" : `${latest.realisedPct >= 0 ? "+" : ""}${latest.realisedPct.toFixed(2)}% return`}
+              icon={(latest.realised ?? 0) >= 0 ? TrendingUp : TrendingDown}
+              iconColor={(latest.realised ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"}
+              iconBg={(latest.realised ?? 0) >= 0 ? "bg-emerald-500/10" : "bg-red-500/10"}
+            />
+            <StatCard
+              title="Current Holding" value={fmt(0)}
+              subtitle={`No ${label} held since ${formatDate(latest.date)}`}
+              icon={PieChart} iconColor="text-violet-400" iconBg="bg-violet-500/10"
+            />
+          </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
               title="Total Invested" value={fmt(latest.invested)}
@@ -195,6 +221,7 @@ export default function TrackerSection({
               icon={PieChart} iconColor="text-violet-400" iconBg="bg-violet-500/10"
             />
           </div>
+          )}
 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
@@ -245,11 +272,29 @@ export default function TrackerSection({
                 <tbody>
                   {paged.map((p) => (
                     <tr key={p.id}>
-                      <td className="font-medium text-gray-200">{formatDate(p.date)}</td>
-                      <td className="text-right text-gray-300">{fmt(p.invested)}</td>
-                      <td className="text-right text-blue-400 font-medium">{fmt(p.value)}</td>
-                      <td className={`text-right font-medium ${tone(p.pnl)}`}>{signed(p.pnl, fmt)}</td>
-                      <td className={`text-right ${tone(p.ret)}`}>{p.ret >= 0 ? "+" : ""}{p.ret.toFixed(2)}%</td>
+                      <td className="font-medium text-gray-200">
+                        {formatDate(p.date)}
+                        {p.exited && <span className="ml-2 text-[10px] uppercase tracking-wide text-amber-400">Sold</span>}
+                      </td>
+                      <td className="text-right text-gray-300">{fmt(p.exited ? p.costBasis : p.invested)}</td>
+                      <td className="text-right text-blue-400 font-medium">
+                        {p.exited ? (p.sold === null ? "—" : fmt(p.sold)) : fmt(p.value)}
+                      </td>
+                      {p.exited ? (
+                        <>
+                          <td className={`text-right font-medium ${p.realised === null ? "text-gray-600" : tone(p.realised)}`}>
+                            {p.realised === null ? "—" : signed(p.realised, fmt)}
+                          </td>
+                          <td className={`text-right ${p.realisedPct === null ? "text-gray-600" : tone(p.realisedPct)}`}>
+                            {p.realisedPct === null ? "—" : `${p.realisedPct >= 0 ? "+" : ""}${p.realisedPct.toFixed(2)}%`}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className={`text-right font-medium ${tone(p.pnl)}`}>{signed(p.pnl, fmt)}</td>
+                          <td className={`text-right ${tone(p.ret)}`}>{p.ret >= 0 ? "+" : ""}{p.ret.toFixed(2)}%</td>
+                        </>
+                      )}
                       <td className="text-right text-gray-400">{p.dInvested === 0 ? "—" : signed(p.dInvested, fmt)}</td>
                       <td className={`text-right ${p.periodRet === null ? "text-gray-600" : tone(p.marketGain)}`}>
                         {p.periodRet === null ? "—" : signed(p.marketGain, fmt)}
@@ -265,14 +310,25 @@ export default function TrackerSection({
               {paged.map((p) => (
                 <div key={p.id} className="px-4 py-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-white">{formatDate(p.date)}</p>
-                    <p className={`text-xs font-medium ${tone(p.pnl)}`}>
-                      {signed(p.pnl, fmt)} ({p.ret >= 0 ? "+" : ""}{p.ret.toFixed(2)}%)
+                    <p className="text-sm font-semibold text-white">
+                      {formatDate(p.date)}
+                      {p.exited && <span className="ml-2 text-[10px] uppercase tracking-wide text-amber-400">Sold</span>}
                     </p>
+                    {p.exited ? (
+                      <p className={`text-xs font-medium ${p.realised === null ? "text-gray-500" : tone(p.realised)}`}>
+                        {p.realised === null ? "Sold amount not entered" : `${signed(p.realised, fmt)} (${(p.realisedPct ?? 0) >= 0 ? "+" : ""}${(p.realisedPct ?? 0).toFixed(2)}%)`}
+                      </p>
+                    ) : (
+                      <p className={`text-xs font-medium ${tone(p.pnl)}`}>
+                        {signed(p.pnl, fmt)} ({p.ret >= 0 ? "+" : ""}{p.ret.toFixed(2)}%)
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                    <span className="text-gray-400">Inv: <span className="text-gray-200 font-medium">{fmt(p.invested)}</span></span>
-                    <span className="text-gray-400">Cur: <span className="text-blue-400 font-medium">{fmt(p.value)}</span></span>
+                    <span className="text-gray-400">Inv: <span className="text-gray-200 font-medium">{fmt(p.exited ? p.costBasis : p.invested)}</span></span>
+                    {p.exited
+                      ? <span className="text-gray-400">Sold: <span className="text-blue-400 font-medium">{p.sold === null ? "—" : fmt(p.sold)}</span></span>
+                      : <span className="text-gray-400">Cur: <span className="text-blue-400 font-medium">{fmt(p.value)}</span></span>}
                     {p.share !== null && <span className="text-gray-400">Share: <span className="text-gray-200 font-medium">{p.share.toFixed(1)}%</span></span>}
                   </div>
                   {p.periodRet !== null && (

@@ -25,6 +25,11 @@ export interface UsPoint {
   dValue: number;
   marketGain: number;     // dValue - dInvested
   periodRet: number | null; // market return % for the period (excludes new money)
+  exited: boolean;          // holding went to 0/0 after a snapshot that held this asset
+  sold: number | null;      // sale proceeds entered for the exit (null = not entered)
+  costBasis: number;        // invested amount that was sold off at exit
+  realised: number | null;  // sold - costBasis
+  realisedPct: number | null;
 }
 
 export const moneyFmt = (c: Currency) => (c === "USD" ? formatUSD : formatINR);
@@ -38,9 +43,11 @@ export function buildSeries(
   const f = currency === "USD" ? 1 / rate : 1;
   const inv = (s: PortfolioSnapshot) => Number(s[`${asset}_invested`] ?? 0);
   const val = (s: PortfolioSnapshot) => Number(s[`${asset}_value`] ?? 0);
-  const usable = snaps
-    .filter((s) => inv(s) > 0 || val(s) > 0)
-    .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
+  const sold = (s: PortfolioSnapshot) => Number(s[`${asset}_sold`] ?? 0);
+  const held = (s: PortfolioSnapshot) => inv(s) > 0 || val(s) > 0;
+  const sorted = [...snaps].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
+  // Keep held snapshots plus the first 0/0 snapshot after a held one (a full exit).
+  const usable = sorted.filter((s, i) => held(s) || (i > 0 && held(sorted[i - 1])));
 
   return usable.map((s, i) => {
     const invested = inv(s) * f;
@@ -48,9 +55,14 @@ export function buildSeries(
     const prev = i > 0 ? usable[i - 1] : null;
     const pInv = prev ? inv(prev) * f : invested;
     const pVal = prev ? val(prev) * f : value;
-    const dInvested = invested - pInv;
+    const exited = !!prev && !held(s) && held(prev);
+    const soldAmt = exited && sold(s) > 0 ? sold(s) * f : null;
+    const exitPending = exited && soldAmt === null;
+    // On exit the sale proceeds leave as a cash withdrawal; without them, assume no market move.
+    const dInvested = exited ? -(soldAmt ?? pVal) : invested - pInv;
     const dValue = value - pVal;
-    const marketGain = dValue - dInvested;
+    const marketGain = exitPending ? 0 : dValue - dInvested;
+    const realised = soldAmt === null ? null : soldAmt - pInv;
     const total = Number(s.total_value ?? 0);
     return {
       id: s.id,
@@ -64,7 +76,12 @@ export function buildSeries(
       dInvested: round2(dInvested),
       dValue: round2(dValue),
       marketGain: round2(marketGain),
-      periodRet: prev && pVal > 0 ? round2((marketGain / pVal) * 100) : null,
+      periodRet: prev && pVal > 0 && !exitPending ? round2((marketGain / pVal) * 100) : null,
+      exited,
+      sold: soldAmt === null ? null : round2(soldAmt),
+      costBasis: exited ? round2(pInv) : 0,
+      realised: realised === null ? null : round2(realised),
+      realisedPct: realised !== null && pInv > 0 ? round2((realised / pInv) * 100) : null,
     };
   });
 }
@@ -90,13 +107,15 @@ export interface UsAnalysis {
   maxDrawdown: number | null; // % fall of value from a running peak, ignoring new contributions
   shareFrom: number | null;
   shareTo: number | null;
+  realised: number;           // sum of realised P&L across full exits in range
+  exits: number;
 }
 
 export function analyse(series: UsPoint[]): UsAnalysis {
   const empty: UsAnalysis = {
     totalContributed: 0, marketGain: 0, twr: null, annualised: null, avgPeriodRet: null,
     volatility: null, winRate: null, best: null, worst: null, peak: null, maxDrawdown: null,
-    shareFrom: null, shareTo: null,
+    shareFrom: null, shareTo: null, realised: 0, exits: 0,
   };
   if (series.length === 0) return empty;
 
@@ -122,7 +141,7 @@ export function analyse(series: UsPoint[]): UsAnalysis {
   }
 
   return {
-    totalContributed: round2(last.invested - first.invested),
+    totalContributed: round2(series.reduce((s, p, i) => (i === 0 ? s : s + p.dInvested), 0)),
     marketGain: round2(series.reduce((s, p, i) => (i === 0 ? s : s + p.marketGain), 0)),
     twr: twr === null ? null : round2(twr),
     annualised: annualised === null ? null : round2(annualised),
@@ -135,5 +154,7 @@ export function analyse(series: UsPoint[]): UsAnalysis {
     maxDrawdown: periods.length ? round2(maxDd * 100) : null,
     shareFrom: first.share,
     shareTo: last.share,
+    realised: round2(series.reduce((s, p) => s + (p.realised ?? 0), 0)),
+    exits: series.filter((p) => p.exited).length,
   };
 }

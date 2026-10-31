@@ -110,7 +110,7 @@ export default function PortfolioTrackerPage() {
         <div><h1 className="text-xl md:text-2xl font-bold text-white">Portfolio Tracker</h1><p className="text-gray-400 text-sm mt-1">Historical portfolio performance snapshots</p></div>
         <div className="page-header-actions">
           <ImportButton endpoint="/api/import/portfolio-snapshots" accept=".xlsx,.xls,.csv" label="Import Snapshots" hint="Upload your portfolio tracking sheet" onSuccess={fetchData} />
-          <SnapshotAddModal onAdded={fetchData} />
+          <SnapshotAddModal history={rows} onAdded={fetchData} />
         </div>
       </div>
 
@@ -121,7 +121,7 @@ export default function PortfolioTrackerPage() {
           <p className="text-gray-400 text-sm mb-6 max-w-md mx-auto">Import your historical portfolio data or manually add snapshots to track performance over time</p>
           <div className="flex items-center justify-center gap-3">
             <ImportButton endpoint="/api/import/portfolio-snapshots" accept=".xlsx,.xls,.csv" label="Import Data" hint="Excel or CSV file" />
-            <SnapshotAddModal onAdded={fetchData} />
+            <SnapshotAddModal history={rows} onAdded={fetchData} />
           </div>
         </div>
       ) : (
@@ -183,7 +183,7 @@ export default function PortfolioTrackerPage() {
                       </td>
                       <td>
                         <div className="flex items-center justify-center gap-3">
-                          <SnapshotAddModal snapshot={s} onAdded={fetchData} />
+                          <SnapshotAddModal snapshot={s} history={rows} onAdded={fetchData} />
                           <DeleteButton id={s.id} endpoint="/api/delete/snapshots" itemName={`snapshot ${formatDate(s.snapshot_date)}`} onDeleted={fetchData} />
                         </div>
                       </td>

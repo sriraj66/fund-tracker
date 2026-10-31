@@ -20,7 +20,13 @@ export default function TrackerInsights({ label, series, analysis: a, currency }
     const last = series[series.length - 1];
     if (!last) return out;
 
-    out.push(
+    if (last.exited) {
+      out.push(
+        last.realised === null
+          ? `You fully exited ${label} on ${last.label}. Add the sold amount to that snapshot to see realised profit.`
+          : `You fully exited ${label} on ${last.label}: sold for ${fmt(last.sold ?? 0)} against ${fmt(last.costBasis)} invested, a realised ${last.realised >= 0 ? "profit" : "loss"} of ${fmt(Math.abs(last.realised))} (${pct(last.realisedPct)}).`,
+      );
+    } else out.push(
       last.pnl >= 0
         ? `${label} are up ${fmt(last.pnl)} (${pct(last.ret)}) on ${fmt(last.invested)} invested.`
         : `${label} are down ${fmt(Math.abs(last.pnl))} (${pct(last.ret)}) on ${fmt(last.invested)} invested.`,
