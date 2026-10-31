@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { collection, addDoc, getDocs, doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
@@ -194,7 +195,7 @@ export default function SnapshotAddModal({ onAdded, snapshot, history = [] }: Pr
       ) : (
         <button onClick={openModal} className="btn-primary"><Plus className="w-4 h-4" />Add Snapshot</button>
       )}
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setOpen(false); resetForm(); }} />
           <div className="relative w-full sm:max-w-2xl bg-gray-900/95 backdrop-blur-sm border border-gray-800/60 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto overscroll-contain">
@@ -320,7 +321,8 @@ export default function SnapshotAddModal({ onAdded, snapshot, history = [] }: Pr
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
