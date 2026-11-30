@@ -1,19 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
-import { collection, getDocs, query, orderBy } from "firebase/firestore";
-import { db } from "@/lib/firebase/config";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { formatINR } from "@/lib/utils";
 import TrackerSection from "@/components/tracker/TrackerSection";
 import {
   TrendingUp, Upload, X,
   Loader2, Calendar, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import StockAddEntryModal from "./StockAddEntryModal";
-import MonthlyStats from "@/components/tracker/MonthlyStats";
-import { type MonthlyEntry, MonthlyChangeTable, PaginationBar, PnlBadge } from "@/components/tracker/MonthlyChange";
-import DeleteButton from "@/components/DeleteButton";
 
 /* ─── Month Picker (prev / next navigator) ───────────────────────────────── */
 function MonthPicker({
@@ -288,38 +282,6 @@ function HoldingsImportButton({ onSuccess }: { onSuccess: () => void }) {
 
 /* ─── Page ───────────────────────────────────────────────────────────────── */
 export default function StocksPage() {
-  const { user } = useAuth();
-  const [entries,  setEntries]  = useState<MonthlyEntry[]>([]);
-  const [loading,  setLoading]  = useState(true);
-  const [snapPage, setSnapPage] = useState(1);
-  const SNAP_SIZE = 12;
-
-  const fetchData = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const snap = await getDocs(
-        query(
-          collection(db, "users", user.uid, "stock_monthly_entries"),
-          orderBy("month", "desc"),
-        )
-      );
-      setEntries(snap.docs.map((d) => ({ id: d.id, ...d.data() } as MonthlyEntry)));
-      setSnapPage(1);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchData(); }, [user]);
-
-  /* ── Snapshot pagination ── */
-  const snapTotalPages = Math.max(1, Math.ceil(entries.length / SNAP_SIZE));
-  const paginatedSnap  = useMemo(
-    () => entries.slice((snapPage - 1) * SNAP_SIZE, snapPage * SNAP_SIZE),
-    [entries, snapPage],
-  );
-
   return (
     <TrackerSection
       asset="in_stocks"
@@ -332,147 +294,10 @@ export default function StocksPage() {
       monthly={false}
       actions={
         <>
-          <HoldingsImportButton onSuccess={fetchData} />
-          <StockAddEntryModal onAdded={fetchData} />
+          <HoldingsImportButton onSuccess={() => {}} />
+          <StockAddEntryModal />
         </>
       }
-    >
-    {loading ? (
-      <div className="flex items-center justify-center py-10">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-      </div>
-    ) : (
-    <div className="space-y-6 sm:space-y-8">
-
-      <div>
-        <h2 className="text-base font-semibold text-white">Holdings Statements</h2>
-        <p className="text-xs text-gray-500 mt-0.5">Month-end snapshots imported from your broker</p>
-      </div>
-
-      {/* ── Chart ── */}
-      {entries.length > 0 && (
-        <MonthlyStats entries={entries} label="stocks" />
-      )}
-
-      {/* ══════════════════════════════════════════════════════
-          Monthly Snapshots table (with pagination)
-      ══════════════════════════════════════════════════════ */}
-      <div className="glass-card overflow-hidden">
-        <div className="px-4 py-3 md:px-6 md:py-4 border-b border-gray-800/60
-                        flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-white">Monthly Snapshots</h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              One row per month — imported from your Holdings Statement
-            </p>
-          </div>
-          <span className="text-xs text-gray-500">
-            {entries.length} snapshot{entries.length !== 1 ? "s" : ""}
-          </span>
-        </div>
-
-        {entries.length === 0 ? (
-          <div className="px-6 py-14 text-center">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-3">
-              <TrendingUp className="w-6 h-6 text-emerald-400" />
-            </div>
-            <p className="text-gray-400 text-sm font-medium">No snapshots yet</p>
-            <p className="text-gray-500 text-xs mt-1">
-              Import a Holdings Statement or click{" "}
-              <span className="text-emerald-400">Add Entry</span> to get started.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Month</th>
-                    <th className="text-right">Invested (₹)</th>
-                    <th className="text-right">Current Value (₹)</th>
-                    <th className="text-right">P&amp;L</th>
-                    <th className="text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedSnap.map((e) => (
-                    <tr key={e.id}>
-                      <td className="font-medium text-gray-200">
-                        {e.month_label}
-                        {e.statement_date && (
-                          <span className="block text-xs text-gray-500 font-normal">
-                            Statement: {e.statement_date}
-                          </span>
-                        )}
-                      </td>
-                      <td className="text-right text-gray-300 font-medium">
-                        {formatINR(Number(e.invested))}
-                      </td>
-                      <td className="text-right text-blue-400 font-medium">
-                        {formatINR(Number(e.current_value))}
-                      </td>
-                      <td className="text-right">
-                        <PnlBadge pnl={Number(e.pnl)} pct={Number(e.pnl_pct)} />
-                      </td>
-                      <td className="text-center">
-                        <DeleteButton
-                          id={e.id}
-                          endpoint="/api/delete/stocks"
-                          itemName={e.month_label}
-                          onDeleted={fetchData}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile */}
-            <div className="sm:hidden divide-y divide-gray-800/60">
-              {paginatedSnap.map((e) => (
-                <div key={e.id} className="px-4 py-3 flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-white">{e.month_label}</p>
-                    {e.statement_date && (
-                      <p className="text-xs text-gray-500">{e.statement_date}</p>
-                    )}
-                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      <span className="text-gray-400">
-                        Inv: <span className="text-gray-200 font-medium">{formatINR(Number(e.invested))}</span>
-                      </span>
-                      <span className="text-gray-400">
-                        Cur: <span className="text-blue-400 font-medium">{formatINR(Number(e.current_value))}</span>
-                      </span>
-                    </div>
-                    <div className="mt-1">
-                      <PnlBadge pnl={Number(e.pnl)} pct={Number(e.pnl_pct)} />
-                    </div>
-                  </div>
-                  <DeleteButton
-                    id={e.id}
-                    endpoint="/api/delete/stocks"
-                    itemName={e.month_label}
-                    onDeleted={fetchData}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <PaginationBar
-              page={snapPage} totalPages={snapTotalPages} total={entries.length}
-              pageSize={SNAP_SIZE} label="snapshots" onPage={setSnapPage}
-            />
-          </>
-        )}
-      </div>
-
-      <MonthlyChangeTable entries={entries} label="stocks" />
-
-    </div>
-    )}
-    </TrackerSection>
+    />
   );
 }
