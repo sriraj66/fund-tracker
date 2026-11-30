@@ -13,6 +13,7 @@ import DeleteButton from "@/components/DeleteButton";
 import PortfolioAnalytics from "./PortfolioAnalytics";
 import AllocationChart from "./AllocationChart";
 import PerformanceChart from "./PerformanceChart";
+import TargetAllocation from "./TargetAllocation";
 
 interface Snapshot {
   id: string; snapshot_date: string; total_invested: number; total_value: number; total_return_pct: number;
@@ -150,6 +151,8 @@ export default function PortfolioTrackerPage() {
             <AllocationChart latestSnapshot={latestSnapshot} />
             <PerformanceChart snapshots={rows} />
           </div>
+
+          <TargetAllocation latestSnapshot={latestSnapshot} />
 
           {/* ── Snapshots (compact summary list) ── */}
           <div className="glass-card overflow-hidden">
